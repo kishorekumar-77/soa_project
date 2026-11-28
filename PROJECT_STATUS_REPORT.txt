@@ -1,0 +1,70 @@
+SPENDWISE — PROJECT STATUS
+=========================
+
+Updated: 2026-10-30
+Project root: D:\College_project\Soa
+
+This report records the changes and verification from the current audit. Source
+code, successful unit tests, container health, and load-balancing runtime checks
+are separate kinds of evidence; passing one does not prove the others.
+
+IMPLEMENTED CHANGES
+-------------------
+- Docker Compose does not publish business-service ports on the host. Client
+  API requests go through the JWT-validating API Gateway.
+- The Gateway requires an explicit JWT secret, validates token claims before
+  forwarding identity headers, strips caller-supplied identity headers, and
+  matches public endpoint paths precisely.
+- Demo users are created only when the explicit "demo" or "dev" Spring profile
+  is active. Passwords are no longer written to application logs. Compose
+  explicitly enables the demo profile for the local demo stack.
+- Budget and report controllers prefer the Gateway-authenticated user ID over
+  a caller-supplied userId query parameter.
+- Category deletion deactivates the category to preserve references from
+  expenses and budgets. New expenses cannot use an inactive category.
+- Report service failures are no longer converted into apparently successful
+  empty analytics results.
+- Compose starts two Expense Service containers on ports 8082 and 8092 inside
+  the Docker network, with the same service ID and shared Expense database.
+- Java service images build from the Maven reactor. Docker build contexts
+  exclude local secrets, build output, and dependency directories. Frontend
+  image installation uses the checked-in npm lockfile.
+- Actuator health responses do not disclose component details.
+- README startup, network exposure, load-balancing, and test guidance updated.
+
+VERIFICATION
+------------
+- Backend: `mvn -B -DargLine="-Xms128m -Xmx512m -XX:+UseSerialGC" test`
+  passed 50 unit tests across six test classes. On this Windows environment the
+  run also required `-Djdk.attach.allowAttachSelf=true` for Mockito. The test
+  suite is primarily unit testing; it is not an end-to-end security test.
+- Frontend: `npm run build` passed TypeScript compilation and the Vite
+  production build. Vite reported a bundle-size advisory for a JavaScript chunk
+  larger than 500 kB.
+- Compose configuration: `docker compose config --quiet` passed.
+- All Compose images built successfully, and the updated stack was started.
+  After the Auth Service image rebuild, Eureka reported AUTH-SERVICE as UP.
+- Frontend, Eureka health, and Gateway health returned HTTP 200. Authenticated
+  GET requests to `/api/auth/me`, `/api/expenses`, and
+  `/api/reports/dashboard` returned HTTP 200; an unauthenticated expense GET
+  returned HTTP 401. A deliberately invalid login returned HTTP 401 through
+  the Gateway after the rebuilt Auth Service registered.
+- Eureka reported two EXPENSE-SERVICE instances (internal ports 8082 and 8092).
+  Twenty authenticated expense GET requests through the Gateway returned
+  HTTP 200; container logs confirmed that both instances handled requests.
+- Host connections to backend ports 8081, 8082, 8083, 8084, and 8092 were not
+  listening. The frontend (5173), Gateway (8080), and Eureka (8761) remain
+  published for local use.
+- No CRUD write operations, expired-token tests, spoofed identity-header tests,
+  cross-user access tests, or category admin-rule tests have been run.
+
+REMAINING VERIFICATION
+----------------------
+1. Exercise valid/expired-token handling, spoofed identity headers, cross-user
+   expense/budget/report access, and category admin rules.
+2. Exercise expense, category, and budget CRUD and validation through the API.
+3. Consider isolating the shared Docker network or adding downstream
+   service-to-service authentication before claiming protection from a
+   compromised internal service.
+
+Never use demo credentials or local secrets outside a controlled local demo.

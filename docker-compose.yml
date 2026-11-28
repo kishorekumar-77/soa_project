@@ -1,0 +1,163 @@
+services:
+  # Databases
+  postgres-auth:
+    image: postgres:15-alpine
+    container_name: spendwise-postgres-auth
+    environment:
+      POSTGRES_DB: spendwise_auth
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env before starting the stack}
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  postgres-expense:
+    image: postgres:15-alpine
+    container_name: spendwise-postgres-expense
+    environment:
+      POSTGRES_DB: spendwise_expense
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env before starting the stack}
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  postgres-category:
+    image: postgres:15-alpine
+    container_name: spendwise-postgres-category
+    environment:
+      POSTGRES_DB: spendwise_category
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env before starting the stack}
+    ports:
+      - "5434:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # Service Discovery
+  eureka-server:
+    build:
+      context: .
+      dockerfile: eureka-server/Dockerfile
+    container_name: spendwise-eureka-server
+    ports:
+      - "8761:8761"
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "--quiet", "http://localhost:8761/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Microservices
+  auth-service:
+    build:
+      context: .
+      dockerfile: auth-service/Dockerfile
+    container_name: spendwise-auth-service
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-auth:5432/spendwise_auth
+      DB_USERNAME: postgres
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env before starting the stack}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env before starting the stack}
+      EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
+      SPRING_PROFILES_ACTIVE: demo
+    depends_on:
+      postgres-auth:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+
+  category-service:
+    build:
+      context: .
+      dockerfile: category-service/Dockerfile
+    container_name: spendwise-category-service
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-category:5432/spendwise_category
+      DB_USERNAME: postgres
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env before starting the stack}
+      EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
+    depends_on:
+      postgres-category:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+
+  expense-service:
+    build:
+      context: .
+      dockerfile: expense-service/Dockerfile
+    container_name: spendwise-expense-service
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-expense:5432/spendwise_expense
+      DB_USERNAME: postgres
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env before starting the stack}
+      EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
+    depends_on:
+      postgres-expense:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+
+  expense-service-2:
+    build:
+      context: .
+      dockerfile: expense-service/Dockerfile
+    container_name: spendwise-expense-service-2
+    environment:
+      SERVER_PORT: 8092
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-expense:5432/spendwise_expense
+      DB_USERNAME: postgres
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env before starting the stack}
+      EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
+    depends_on:
+      postgres-expense:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+
+  report-service:
+    build:
+      context: .
+      dockerfile: report-service/Dockerfile
+    container_name: spendwise-report-service
+    environment:
+      EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+
+  # API Gateway
+  api-gateway:
+    build:
+      context: .
+      dockerfile: api-gateway/Dockerfile
+    container_name: spendwise-api-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env before starting the stack}
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+
+  # React Frontend
+  frontend:
+    build: ./frontend
+    container_name: spendwise-frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      - api-gateway

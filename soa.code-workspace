@@ -1,0 +1,18 @@
+{
+  "folders": [
+    {
+      "name": "Soa",
+      "path": "."
+    }
+  ],
+  "settings": {
+    "files.exclude": {
+      "**/target": true,
+      "**/.idea": true,
+      "**/.vscode": false
+    },
+    "search.exclude": {
+      "**/target": true
+    }
+  }
+}

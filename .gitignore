@@ -1,0 +1,24 @@
+# Target & Build files
+target/
+*.class
+*.jar
+*.war
+*.ear
+
+# Node & Frontend
+node_modules/
+dist/
+.tmp/
+
+# Environment & Secret files
+.env
+*.env.local
+
+# IDE & Editor files
+.idea/
+*.iml
+.vscode/
+.settings/
+.project/
+.classpath/
+*.log
